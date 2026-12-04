@@ -560,7 +560,7 @@ export async function runAgentLoop(opts: {
       opts.callbacks.onEvent({ type: 'tool_result', tool: call.function.name })
       const toolMsg: AgentMessage = { role: 'tool', tool_call_id: call.id, content: capToolResult(result) }
       messages.push(toolMsg)
-      opts.callbacks.onLog?.({ kind: 'tool', step: steps, tool: call.function.name, toolCallId: call.id, content: toolMsg.content })
+      opts.callbacks.onLog?.({ kind: 'tool', step: steps, tool: call.function.name, toolCallId: call.id, content: toolMsg.content ?? undefined })
     }
   }
 

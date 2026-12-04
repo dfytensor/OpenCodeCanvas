@@ -129,7 +129,7 @@ export default function Onboarding(): React.ReactElement | null {
               <span key={i} className={`h-1.5 rounded-full transition-all ${i === step ? 'w-6 bg-canvas-accent' : 'w-1.5 bg-canvas-border'}`} />
             ))}
           </div>
-          <button data-occ="onboarding-skip" className="text-[10px] text-gray-500 transition-colors hover:text-gray-300" onClick={() => void closeOnboarding()}>
+          <button data-occ="onboarding-skip" className="text-[12px] text-gray-500 transition-colors hover:text-gray-300" onClick={() => void closeOnboarding()}>
             跳过引导 ✕
           </button>
         </div>
@@ -137,11 +137,11 @@ export default function Onboarding(): React.ReactElement | null {
         {step === 0 && (
           <>
             <h2 className="text-sm font-semibold text-white">① 选择工作区</h2>
-            <p className="mt-1 text-[11px] leading-relaxed text-gray-400">
+            <p className="mt-1 text-[13px] leading-relaxed text-gray-400">
               Agent 的一切产出都真实落盘到你选定的项目文件夹——先给它一个工作区。
             </p>
             {project && (
-              <p className="mt-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[10px] text-emerald-300">
+              <p className="mt-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[12px] text-emerald-300">
                 ✅ 已打开：{project.name}
               </p>
             )}
@@ -163,7 +163,7 @@ export default function Onboarding(): React.ReactElement | null {
                 {busy ? '处理中…' : '✨ 创建示例项目'}
               </button>
             </div>
-            <p className="mt-2 text-[10px] text-gray-500">示例项目 = 一个空文件夹 + 说明，适合先跑通第一个任务。</p>
+            <p className="mt-2 text-[12px] text-gray-500">示例项目 = 一个空文件夹 + 说明，适合先跑通第一个任务。</p>
           </>
         )}
 
@@ -173,18 +173,18 @@ export default function Onboarding(): React.ReactElement | null {
             {needModel && (
               <p
                 data-occ="onboarding-need-model"
-                className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-300"
+                className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[12px] text-amber-300"
               >
                 先配置模型（保存 API Key 或启动本地引擎），再开始第一个任务。
               </p>
             )}
             {ready ? (
-              <p className="mt-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-2 text-[11px] text-emerald-300">
+              <p className="mt-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-2 text-[13px] text-emerald-300">
                 ✅ 已检测到可用的模型配置——直接下一步。
               </p>
             ) : (
               <>
-                <p className="mt-1 text-[11px] leading-relaxed text-gray-400">
+                <p className="mt-1 text-[13px] leading-relaxed text-gray-400">
                   还没有可用模型。贴一个 API Key（推荐 DeepSeek / GLM），或启动本地引擎（零成本、离线可用）。
                 </p>
                 <div className="mt-3 flex gap-2">
@@ -214,18 +214,18 @@ export default function Onboarding(): React.ReactElement | null {
                   {info?.localEngineConfigured && (
                     <button
                       onClick={() => void startLocal()}
-                      className="rounded-lg border border-canvas-border px-3 py-1.5 text-[11px] text-gray-300 transition-colors hover:border-canvas-accent hover:text-canvas-accent"
+                      className="rounded-lg border border-canvas-border px-3 py-1.5 text-[13px] text-gray-300 transition-colors hover:border-canvas-accent hover:text-canvas-accent"
                     >
                       ▶ 启动本地引擎（$0）
                     </button>
                   )}
                 </div>
                 {testMsg && (
-                  <p className={`mt-2 text-[10px] ${testMsg.startsWith('✅') ? 'text-emerald-400' : testMsg.includes('中…') ? 'text-gray-500' : 'text-red-400'}`}>
+                  <p className={`mt-2 text-[12px] ${testMsg.startsWith('✅') ? 'text-emerald-400' : testMsg.includes('中…') ? 'text-gray-500' : 'text-red-400'}`}>
                     {testMsg}
                   </p>
                 )}
-                {localMsg && <p className="mt-1 text-[10px] text-gray-400">{localMsg}</p>}
+                {localMsg && <p className="mt-1 text-[12px] text-gray-400">{localMsg}</p>}
               </>
             )}
           </>
@@ -234,7 +234,7 @@ export default function Onboarding(): React.ReactElement | null {
         {step === 2 && (
           <>
             <h2 className="text-sm font-semibold text-white">③ 跑通第一个任务</h2>
-            <p className="mt-1 text-[11px] leading-relaxed text-gray-400">
+            <p className="mt-1 text-[13px] leading-relaxed text-gray-400">
               选一个目标——你将看到：规划 → 执行 → 独立验收，最后给出证据。
             </p>
             <div className="mt-3 flex flex-col gap-1.5">
@@ -243,7 +243,7 @@ export default function Onboarding(): React.ReactElement | null {
                   key={g}
                   data-occ="onboarding-goal-chip"
                   onClick={() => setGoal(g)}
-                  className={`rounded-lg border px-3 py-2 text-left text-[11px] leading-snug transition-colors ${
+                  className={`rounded-lg border px-3 py-2 text-left text-[13px] leading-snug transition-colors ${
                     goal === g ? 'border-canvas-accent/60 bg-canvas-accent/10 text-canvas-accent' : 'border-canvas-border text-gray-300 hover:border-canvas-accent/40'
                   }`}
                 >
@@ -259,15 +259,15 @@ export default function Onboarding(): React.ReactElement | null {
             >
               🚀 开始第一个任务
             </button>
-            {!project && <p className="mt-1 text-center text-[10px] text-amber-300">还没选工作区——回到第 1 步选一个。</p>}
-            <p className="mt-2 text-center text-[10px] text-gray-500">写文件/跑命令前会弹「允许 / 全部允许 / 拒绝」——那是请你把关，不是报错。</p>
+            {!project && <p className="mt-1 text-center text-[12px] text-amber-300">还没选工作区——回到第 1 步选一个。</p>}
+            <p className="mt-2 text-center text-[12px] text-gray-500">写文件/跑命令前会弹「允许 / 全部允许 / 拒绝」——那是请你把关，不是报错。</p>
           </>
         )}
 
         <div className="mt-5 flex items-center justify-between">
           <button
             data-occ="onboarding-back"
-            className={`text-[10px] text-gray-500 transition-colors hover:text-gray-300 ${step === 0 ? 'invisible' : ''}`}
+            className={`text-[12px] text-gray-500 transition-colors hover:text-gray-300 ${step === 0 ? 'invisible' : ''}`}
             onClick={() => setStep(step - 1)}
           >
             ← 上一步

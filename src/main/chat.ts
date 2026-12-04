@@ -113,13 +113,22 @@ export async function chatSend(rootDir: string, chatId: NodeID, text: string): P
 
   await appendChat(rootDir, chatId, { id: nanoid(6), role: 'user', text, time: now() })
   busyChats.add(chatId)
-  await patchNode(rootDir, chatId, { status: 'running' }).catch(() => undefined)
 
   // multi-turn semantics: if a previous pipeline already grew this chat's
   // graph, the new goal grows from the recorded FRONTIER node (inheriting the
   // whole prior chain) instead of restarting from the chat root
   const fresh = await getGraph(rootDir)
   const frontier = fresh.nodes[chatId]?.frontierId ?? chatId
+
+  // plain-language UI: a task card is named after its goal, not its id. The
+  // first real goal wins while the title is still the generated placeholder;
+  // a user rename (double-click) is never overridden.
+  if (/^chat-[a-z0-9]{3,8}$/i.test(fresh.nodes[chatId]?.title ?? '')) {
+    const goalLine = text.split('\n').map((s) => s.trim()).find((s) => s.length > 0) ?? text
+    const title = goalLine.replace(/\s+/g, ' ').slice(0, 48)
+    if (title) await patchNode(rootDir, chatId, { title }).catch(() => undefined)
+  }
+  await patchNode(rootDir, chatId, { status: 'running' }).catch(() => undefined)
 
   const wrap = (role: 'manager' | 'worker' | 'final', t: string, nodeId?: NodeID): void => {
     void appendChat(rootDir, chatId, { id: nanoid(6), role, text: t, nodeId, time: now() })

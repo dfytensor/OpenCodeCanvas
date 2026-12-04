@@ -1547,15 +1547,16 @@ async function runAdaptive(
       // worker can legitimately spend >10min on a multi-step repair. Check
       // the evidence store (node status = projection of live sessions) and
       // grant up to 2 x 8min of grace before declaring a worker wipe.
+      let g4 = graph
       for (let grace = 1; grace <= 2; grace++) {
-        const g2 = await getGraph(rootDir)
-        const alive = childIds.some((id) => g2.nodes[id]?.status === 'running')
+        g4 = await getGraph(rootDir)
+        const alive = childIds.some((id) => g4.nodes[id]?.status === 'running')
         if (!alive) break
         chat('manager', `⏳ worker 仍在活跃工作（宽限 ${grace}/2，再等 ≤8 分钟）——按节点状态判断，不用定时器误杀`, undefined, cid)
         decide(rootDir, 'worker-grace', `active workers past waitTerminal timeout — grace ${grace}/2`, cid)
         await waitTerminal(rootDir, childIds, 8 * 60 * 1000)
       }
-      const g4 = await getGraph(rootDir)
+      g4 = await getGraph(rootDir)
       finished.length = 0
       tails.clear()
       roundTokens = 0
@@ -1572,7 +1573,7 @@ async function runAdaptive(
     }
     if (finished.length === 0) {
       const rateLimited = childIds.some((id) => {
-        const n = g4?.nodes[id] ?? graph.nodes[id]
+        const n = graph.nodes[id]
         return !!n?.error && /429|上限|quota|rate.?limit/i.test(n.error)
       })
       chat(

@@ -21,13 +21,13 @@ export interface OccLogEntry {
 }
 
 const STATUS_VERB: Record<string, string> = {
-  provisioning: '⟳ 启动中',
-  running: '⟳ 执行中',
-  awaiting_input: '⚠ 等待输入',
+  provisioning: '⟳ 准备中',
+  running: '⟳ 进行中',
+  awaiting_input: '⚠ 需要你确认',
   completed: '✓ 已完成',
   failed: '✗ 失败',
-  aborted: '■ 已中止',
-  frozen: '❄ 已冻结',
+  aborted: '■ 已停止',
+  frozen: '❄ 已收纳',
   archived: '▤ 已归档'
 }
 
@@ -61,6 +61,9 @@ interface OccState {
    *  projects stay readable; auto-flips on when focusing a dormant chat */
   showDormant: boolean
   setShowDormant: (show: boolean) => void
+  /** plain-language help overlay (legend, status meanings, FAQ) */
+  helpOpen: boolean
+  setHelp: (open: boolean) => void
   /** re-probe provider availability (after saving a key / starting local engine) */
   refreshOnboardingInfo: () => void
   /** diff viewer: node whose workspace diff is on screen */
@@ -142,6 +145,8 @@ export const useOccStore = create<OccState>()((set, get) => ({
   setSidebar: (open) => set({ sidebarOpen: open }),
   showDormant: false,
   setShowDormant: (show) => set({ showDormant: show }),
+  helpOpen: false,
+  setHelp: (open) => set({ helpOpen: open }),
 
   diffNode: null,
   diffText: '',
@@ -149,7 +154,7 @@ export const useOccStore = create<OccState>()((set, get) => ({
     set({ diffNode: nodeId, diffText: 'loading…' })
     try {
       const text = await window.electronAPI.occ.nodeDiff(nodeId)
-      set({ diffText: text || '(no changes in this workspace)' })
+      set({ diffText: text || '(没有改动)' })
     } catch (e) {
       set({ diffText: String(e) })
     }
@@ -237,7 +242,10 @@ export const useOccStore = create<OccState>()((set, get) => ({
     try {
       const res = await window.electronAPI.occ.openProject(dir)
       if (!res) throw new Error('openProject returned nothing')
-      set({ project: res.project, graph: res.graph, chats: {} })
+      // boot auto-restore and an explicit open can both land here for the SAME
+      // project; the second one used to wipe chats the cards had already loaded
+      const sameProject = get().project?.rootDir === res.project.rootDir
+      set({ project: res.project, graph: res.graph, chats: sameProject ? get().chats : {} })
       const status = await window.electronAPI.occ.serverStatus()
       set({ serverReady: status.ready })
       const s = get()
@@ -303,6 +311,21 @@ export const useOccStore = create<OccState>()((set, get) => ({
     try {
       const log = await window.electronAPI.occ.chatLog(chatId)
       if (log.length) set((st) => ({ chats: { ...st.chats, [chatId]: log } }))
+      // chats created before auto-titling are still named "chat-xxxx": the
+      // first goal in the log is the real name — backfill it once
+      const node = get().graph?.nodes[chatId]
+      if (node && /^chat-[a-z0-9]{3,8}$/i.test(node.title)) {
+        const firstGoal = (log.find((e) => e.role === 'user')?.text ?? '')
+          .split('\n')
+          .map((t) => t.trim())
+          .find((t) => t.length > 0)
+        if (firstGoal) {
+          void window.electronAPI.occ
+            .renameNode(chatId, firstGoal.slice(0, 48))
+            .then(() => get().refresh())
+            .catch(() => undefined)
+        }
+      }
     } catch {
       // ignore
     }

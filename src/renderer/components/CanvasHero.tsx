@@ -65,7 +65,7 @@ export default function CanvasHero(): React.ReactElement | null {
           <>
             <div className="mb-1 text-2xl">🗂️</div>
             <h2 className="text-sm font-semibold text-white">先选一个工作区</h2>
-            <p className="mx-auto mt-1 max-w-[340px] text-[11px] leading-relaxed text-gray-400">
+            <p className="mx-auto mt-1 max-w-[340px] text-[13px] leading-relaxed text-gray-400">
               Agent 的产出都会真实落盘到你选定的项目文件夹里。第一次用，可以创建示例项目直接开跑。
             </p>
             <div className="mt-4 flex justify-center gap-2">
@@ -91,7 +91,7 @@ export default function CanvasHero(): React.ReactElement | null {
           <>
             <div className="mb-1 text-2xl">🎯</div>
             <h2 className="text-sm font-semibold text-white">让 Agent 做点什么</h2>
-            <p className="mx-auto mt-1 max-w-[360px] text-[11px] leading-relaxed text-gray-400">
+            <p className="mx-auto mt-1 max-w-[360px] text-[13px] leading-relaxed text-gray-400">
               选一个第一个目标——它会规划、执行，并由独立验收员逐条核验后报告证据。
             </p>
             <div className="mt-3 flex flex-col gap-1.5">
@@ -100,7 +100,7 @@ export default function CanvasHero(): React.ReactElement | null {
                   key={g}
                   data-occ="canvas-hero-chip"
                   onClick={() => setGoal(g)}
-                  className={`rounded-lg border px-3 py-2 text-left text-[11px] leading-snug transition-colors ${
+                  className={`rounded-lg border px-3 py-2 text-left text-[13px] leading-snug transition-colors ${
                     goal === g ? 'border-canvas-accent/60 bg-canvas-accent/10 text-canvas-accent' : 'border-canvas-border text-gray-300 hover:border-canvas-accent/40'
                   }`}
                 >
@@ -120,7 +120,7 @@ export default function CanvasHero(): React.ReactElement | null {
               <>
                 <p
                   data-occ="hero-need-model"
-                  className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-[10px] leading-relaxed text-amber-300"
+                  className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-[12px] leading-relaxed text-amber-300"
                 >
                   还没有可用模型——先配置一个 API Key（或本地引擎），再开始任务。
                 </p>
@@ -136,7 +136,7 @@ export default function CanvasHero(): React.ReactElement | null {
                 </button>
               </>
             )}
-            <p className="mt-2 text-[10px] text-gray-500">写入文件前会弹「允许 / 拒绝」——那是请你把关，不是报错。</p>
+            <p className="mt-2 text-[12px] text-gray-500">写入文件前会弹「允许 / 拒绝」——那是请你把关，不是报错。</p>
           </>
         )}
       </div>

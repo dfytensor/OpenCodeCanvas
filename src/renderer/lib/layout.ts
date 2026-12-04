@@ -11,16 +11,22 @@ export interface XY {
   y: number
 }
 
-export const GEN_WIDTH = 340
+// task cards are 380px wide: the child generation must start clear of the
+// parent's right edge (340 used to bury the parent's header buttons under
+// the first child card) — 430 leaves a 50px gutter for the edge to read
+export const GEN_WIDTH = 430
 export const SIBLING_HEIGHT = 150
 
-// chat cards are 380px wide; a grid slot leaves room for a child generation
-// (resolve worker) before the next chat column
-const CHAT_SLOT_W = 420
+// a chat grid slot reserves room for its own first child column too
+// (430 + 240px child card + gap), so a neighbour chat never lands under it
+const CHAT_SLOT_W = 720
 const CHAT_SLOT_H = 340
 const CHAT_COLS = 5
 
-const LS_PREFIX = 'occ-pins:'
+// v2: child columns moved from 340 to 430 (clear of the 380px task card), so
+// positions cached under the old semantics are dropped once — keeping them
+// would pin every existing sub-task card under its parent's header
+const LS_PREFIX = 'occ-pins:v2:'
 const MAX_PINS = 4000
 
 // per-project position cache, hydrated from localStorage on first use
@@ -241,7 +247,8 @@ export function tidyLayout(graph: GraphDoc): Map<NodeID, XY> {
   // pack blocks into wrapping rows
   const T_X0 = 40
   const T_Y0 = 40
-  const TCOL_W = 400
+  // 380px chat card + gutter: child columns never overlap their parent
+  const TCOL_W = 440
   const TROW_H = 260
   const TBAND_W = 2600
   const TGAP_Y = 80

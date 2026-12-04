@@ -11,6 +11,7 @@ import { Toasts } from './components/Toasts'
 import { useOccStore } from './store/occStore'
 import CanvasHero from './components/CanvasHero'
 import Onboarding from './components/Onboarding'
+import HelpPanel from './components/HelpPanel'
 
 export default function App(): React.ReactElement {
   const subscribe = useOccStore((s) => s.subscribe)
@@ -30,6 +31,7 @@ export default function App(): React.ReactElement {
       <DiffModal />
       <Toasts />
       <Onboarding />
+      <HelpPanel />
     </div>
   )
 }

@@ -133,8 +133,8 @@ export function GraphCanvas(): React.ReactElement {
     return (
       <div className="flex h-full items-center justify-center">
         <div className="text-center">
-          <div className="text-lg font-medium text-gray-500">未打开项目</div>
-          <div className="mt-1 text-sm text-gray-600">点击顶部「打开项目」选择工作目录</div>
+          <div className="text-lg font-medium text-gray-400">还没有打开项目</div>
+          <div className="mt-1 text-sm text-gray-600">点击右上角「打开项目」，选一个文件夹开始</div>
         </div>
       </div>
     )
@@ -155,7 +155,7 @@ export function GraphCanvas(): React.ReactElement {
   const paneMenuItems = (): MenuEntry[] => [
     {
       id: 'new-chat',
-      label: '新建聊天',
+      label: '在这里新建任务',
       icon: '💬',
       onSelect: () => {
         const screen = menuPos.current
@@ -194,16 +194,16 @@ export function GraphCanvas(): React.ReactElement {
         <button
           data-occ="tidy-canvas"
           onClick={tidyCanvas}
-          title="整理画布：聊天按簇重排（拖动可微调）"
-          className="rounded-lg border border-canvas-border bg-canvas-node/90 px-2.5 py-1 text-[11px] text-gray-300 shadow-lg backdrop-blur transition-colors hover:bg-canvas-node hover:text-gray-100"
+          title="整理画布：把每个任务和它的子任务排成整齐的几列（拖动可微调）"
+          className="rounded-lg border border-canvas-border bg-canvas-node/90 px-2.5 py-1 text-[12px] text-gray-300 shadow-lg backdrop-blur transition-colors hover:bg-canvas-node hover:text-gray-100"
         >
           ⇲ 整理
         </button>
         <button
           data-occ="show-dormant"
           onClick={() => setShowDormant(!showDormant)}
-          title={showDormant ? '隐藏已冻结/已归档的聊天' : '显示已冻结/已归档的聊天'}
-          className={`rounded-lg border px-2.5 py-1 text-[11px] shadow-lg backdrop-blur transition-colors ${
+          title={showDormant ? '隐藏已收纳的任务' : '显示已收纳的任务（完成的任务可以收起来，画布更清爽）'}
+          className={`rounded-lg border px-2.5 py-1 text-[12px] shadow-lg backdrop-blur transition-colors ${
             showDormant
               ? 'border-canvas-accent/50 bg-canvas-accent/15 text-canvas-accent'
               : 'border-canvas-border bg-canvas-node/90 text-gray-400 hover:text-gray-100'
@@ -226,47 +226,85 @@ export function GraphCanvas(): React.ReactElement {
       >
         <Background variant={BackgroundVariant.Dots} gap={26} size={1.2} color="#1b2230" />
         <Controls className="!border !border-canvas-border !rounded-lg" showInteractive={false} />
-        <MiniMap
-          pannable
-          zoomable
-          nodeColor={(n) => {
-            const node = (n.data as { node?: SessionNode })?.node
-            if (!node) return '#2f81f7'
-            if (node.kind === 'root') return '#a371f7'
-            if (node.status === 'running') return '#2f81f7'
-            if (node.status === 'awaiting_input') return '#fbbf24'
-            if (node.status === 'completed') return '#10b981'
-            if (node.status === 'failed') return '#ef4444'
-            if (node.status === 'frozen') return '#94a3b8'
-            if (node.status === 'archived') return '#475569'
-            return '#6b7280'
-          }}
-          maskColor="rgba(13,17,23,0.7)"
-        />
+        {/* the mini map only earns its corner once the canvas is big enough to get lost in */}
+        {flowNodes.length > 10 && (
+          <MiniMap
+            pannable
+            zoomable
+            nodeColor={(n) => {
+              const node = (n.data as { node?: SessionNode })?.node
+              if (!node) return '#2f81f7'
+              if (node.kind === 'root') return '#a371f7'
+              if (node.status === 'running') return '#2f81f7'
+              if (node.status === 'awaiting_input') return '#fbbf24'
+              if (node.status === 'completed') return '#10b981'
+              if (node.status === 'failed') return '#ef4444'
+              if (node.status === 'frozen') return '#94a3b8'
+              if (node.status === 'archived') return '#475569'
+              return '#6b7280'
+            }}
+            maskColor="rgba(13,17,23,0.7)"
+          />
+        )}
       </ReactFlow>
 
-      <div className="pointer-events-none absolute left-3 top-3 z-10 flex items-center gap-2 rounded-md border border-canvas-border bg-canvas-node/80 px-3 py-1.5 backdrop-blur">
-        <span className="text-xs font-semibold text-gray-200">{project.name}</span>
+      {/* project status — sits below the toolbar so the two never overlap */}
+      <div className="pointer-events-none absolute left-3 top-12 z-10 flex items-center gap-2 rounded-md border border-canvas-border bg-canvas-node/80 px-3 py-1.5 backdrop-blur">
+        <span className="text-[12px] font-semibold text-gray-200">{project.name}</span>
         {totalTok > 0 && (
-          <span className="text-[10px] text-gray-500" title="项目内全部节点累计 token">
-            {(totalTok / 1000).toFixed(1)}k tok
+          <span className="text-[11px] text-gray-500" title="本项目累计模型用量（token）">
+            用量 {Math.round(totalTok / 1000)}k
           </span>
         )}
         {running > 0 ? (
-          <span className="flex items-center gap-1 text-[10px] text-canvas-accent">
+          <span className="flex items-center gap-1 text-[11px] text-canvas-accent">
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-canvas-accent occ-breathe" />
-            前沿 · {running} 个运行中
+            进行中 · {running} 项
           </span>
         ) : (
-          <span className="text-[10px] text-gray-500">空闲 · {Object.keys(graph.nodes).length} 个节点</span>
+          <span className="text-[11px] text-gray-500">空闲 · {Object.keys(graph.nodes).length} 项工作</span>
         )}
       </div>
+
+      <LegendHint />
 
       <EventStream />
 
       {menu !== null && (
         <ContextMenu x={menu.x} y={menu.y} items={paneMenuItems()} onClose={() => setMenu(null)} />
       )}
+    </div>
+  )
+}
+
+// first-open legend: one line that tells a reader what the cards and colours
+// mean. Dismissed once, remembered per machine; "详细帮助" opens the full panel.
+function LegendHint(): React.ReactElement | null {
+  const [hidden, setHidden] = useState(() => window.localStorage.getItem('occ-legend-dismissed') === '1')
+  const setHelp = useOccStore((s) => s.setHelp)
+  if (hidden) return null
+  return (
+    <div
+      data-occ="legend-hint"
+      className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-canvas-border bg-canvas-node/90 px-3 py-1.5 text-[11px] text-gray-400 shadow-lg backdrop-blur"
+    >
+      <span>🟪 大卡片 = 一个任务</span>
+      <span className="text-gray-600">·</span>
+      <span>右边的小卡片 = 它拆出来的子任务</span>
+      <span className="text-gray-600">·</span>
+      <span>
+        <span className="text-emerald-400">绿</span> 完成 <span className="text-canvas-accent">蓝</span> 进行中 <span className="text-amber-400">黄</span> 等你确认 <span className="text-red-400">红</span> 失败
+      </span>
+      <button className="text-canvas-accent hover:underline" onClick={() => setHelp(true)}>
+        详细帮助
+      </button>
+      <button
+        className="text-gray-600 transition-colors hover:text-gray-300"
+        title="不再显示"
+        onClick={() => { window.localStorage.setItem('occ-legend-dismissed', '1'); setHidden(true) }}
+      >
+        ✕
+      </button>
     </div>
   )
 }
