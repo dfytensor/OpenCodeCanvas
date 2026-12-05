@@ -1,0 +1,21 @@
+{
+  "id": "schedule-jitter",
+  "arm": "pipeline",
+  "model": "deepseek/deepseek-chat",
+  "run": 1,
+  "commit": "82a43db",
+  "goldCommit": null,
+  "chatId": "NF1I1a5sud",
+  "agentStatus": "running",
+  "stoppedByVerifyShortCircuit": false,
+  "wallSec": 1204,
+  "tokens": null,
+  "ttfgSec": null,
+  "verifyOk": false,
+  "integrityOk": true,
+  "pass": false,
+  "detail": "",
+  "finalTail": "",
+  "verifyTail": "FAIL every().do(..., jitter=N) 可用且保存为 job.jitter\r\nPASS jitter=10 时 next_run ∈ [2s, 12.5s]（30 次采样）\r\nPASS 默认无 jitter：next_run ≈ interval（5s ± 2s）\r\nRESULT: FAIL\r\n",
+  "ts": "2026-10-31T20:56:03.181Z"
+}
