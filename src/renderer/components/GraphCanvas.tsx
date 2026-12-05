@@ -20,9 +20,10 @@ import type { GraphEdge, SessionNode } from '../../shared/types'
 const nodeTypes = { occ: OccNode, chat: ChatNode }
 
 // §9.6 edge semantics: fork = violet dashed lineage, inherit = blue flowing,
-// merge = green convergence
+// merge = green convergence. Technical edge labels ("extract", "context
+// source") are not shown — the help panel explains the three line styles.
 function edgeStyle(e: GraphEdge): Edge {
-  const base: Edge = { id: e.id, source: e.source, target: e.target, label: e.label }
+  const base: Edge = { id: e.id, source: e.source, target: e.target }
   if (e.kind === 'fork') {
     return { ...base, animated: false, style: { stroke: '#a371f7', strokeWidth: 2, strokeDasharray: '6 4' } }
   }
@@ -140,8 +141,11 @@ export function GraphCanvas(): React.ReactElement {
     )
   }
 
-  const running = Object.values(graph.nodes).filter(
-    (n) => n.status === 'running' || n.status === 'awaiting_input'
+  const runningTasks = Object.values(graph.nodes).filter(
+    (n) => (n.status === 'running' || n.status === 'awaiting_input') && n.kind === 'root' && n.parents.length === 0
+  ).length
+  const runningSubs = Object.values(graph.nodes).filter(
+    (n) => n.status === 'running' && !(n.kind === 'root' && n.parents.length === 0)
   ).length
   const dormantCount = Object.values(graph.nodes).filter(
     (n) => n.status === 'frozen' || n.status === 'archived'
@@ -237,7 +241,7 @@ export function GraphCanvas(): React.ReactElement {
               if (node.kind === 'root') return '#a371f7'
               if (node.status === 'running') return '#2f81f7'
               if (node.status === 'awaiting_input') return '#fbbf24'
-              if (node.status === 'completed') return '#10b981'
+              if (node.status === 'completed') return node.outcome === 'failed' ? '#ef4444' : '#10b981'
               if (node.status === 'failed') return '#ef4444'
               if (node.status === 'frozen') return '#94a3b8'
               if (node.status === 'archived') return '#475569'
@@ -256,10 +260,10 @@ export function GraphCanvas(): React.ReactElement {
             用量 {Math.round(totalTok / 1000)}k
           </span>
         )}
-        {running > 0 ? (
+        {runningTasks > 0 ? (
           <span className="flex items-center gap-1 text-[11px] text-canvas-accent">
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-canvas-accent occ-breathe" />
-            进行中 · {running} 项
+            进行中 · {runningTasks} 个任务{runningSubs > 0 ? ` · ${runningSubs} 个子任务` : ''}
           </span>
         ) : (
           <span className="text-[11px] text-gray-500">空闲 · {Object.keys(graph.nodes).length} 项工作</span>

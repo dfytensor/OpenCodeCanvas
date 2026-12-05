@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Handle, Position, useStore, type NodeProps } from '@xyflow/react'
 import type { ChatEntry, NodeStatus, SessionNode } from '../../shared/types'
 import { useOccStore } from '../store/occStore'
+import { decisionsSince, projectPhase, PHASES } from '../lib/phase'
 
 const STATUS_DOT: Record<NodeStatus, string> = {
   draft: 'bg-gray-500',
@@ -162,8 +163,10 @@ function fmtClock(t?: string): string {
 export const ChatNode = ({ id, data, selected }: NodeProps): React.ReactElement => {
   const node = (data as { node: SessionNode }).node
   const log = useOccStore((s) => s.chats[id]) ?? EMPTY_LOG
+  const decisions = useOccStore((s) => s.decisions[id])
   const sendChat = useOccStore((s) => s.sendChat)
   const loadChatLog = useOccStore((s) => s.loadChatLog)
+  const loadDecisions = useOccStore((s) => s.loadDecisions)
   const abort = useOccStore((s) => s.abort)
   const graph = useOccStore((s) => s.graph)
   // per-token updates must NOT re-render every chat card: subscribing to the
@@ -201,6 +204,10 @@ export const ChatNode = ({ id, data, selected }: NodeProps): React.ReactElement 
     // first load must not leave a finished task showing the empty state
     if (!log.length) void loadChatLog(id)
   }, [id, loadChatLog, log.length])
+  // decision history once per mount; live pipeline.decide events append after it
+  useEffect(() => {
+    void loadDecisions(id)
+  }, [id, loadDecisions])
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
@@ -336,6 +343,50 @@ export const ChatNode = ({ id, data, selected }: NodeProps): React.ReactElement 
   const parsedRun = runAnchor?.time ? Date.parse(runAnchor.time) : NaN
   const runStart = Number.isFinite(parsedRun) ? parsedRun : busySince ?? now
   const elapsed = working ? Math.max(0, now - runStart) : 0
+  // phase = PROJECTION of the orchestrator's structured decisions for this run
+  // (decisions.jsonl / pipeline.decide); the narration regex above is only the
+  // fallback for a run that has not produced a decision yet
+  const proj = useMemo(() => projectPhase(decisionsSince(decisions ?? [], runStart)), [decisions, runStart])
+  const stageLabel = proj.count > 0 ? proj.note : stage
+  // finished task: the trail of the LAST run — anchor = the user message
+  // right before the last conclusion (legacy HH:MM times → NaN → all decisions)
+  const lastRunStartMs = useMemo(() => {
+    let lastFinal = -1
+    for (let i = log.length - 1; i >= 0; i--) {
+      if (log[i].role === 'final') { lastFinal = i; break }
+    }
+    for (let i = lastFinal - 1; i >= 0; i--) {
+      if (log[i].role === 'user') {
+        const ms = Date.parse(log[i].time ?? '')
+        return Number.isFinite(ms) ? ms : NaN
+      }
+    }
+    return NaN
+  }, [log])
+  const trail = useMemo(
+    () => (working ? null : projectPhase(decisionsSince(decisions ?? [], lastRunStartMs))),
+    [decisions, lastRunStartMs, working]
+  )
+  const trailText = trail && trail.count > 0
+    ? PHASES.map((p, i) => `${p.label}${i <= trail.index ? '✓' : ''}`).filter((s) => s.endsWith('✓')).join(' ')
+    : ''
+  // sub-tasks of this chat that are working right now, each with its OWN live
+  // output — the stream used to be dumped into the parent log with no owner
+  const liveChildren = useMemo(() => {
+    if (!graph) return [] as Array<{ id: string; title: string; text: string }>
+    const textOf = new Map(streamList.map((s) => [s.nid, s.text]))
+    const kids = graph.edges.filter((e) => e.source === id).map((e) => e.target)
+    const out: Array<{ id: string; title: string; text: string }> = []
+    for (const k of kids) {
+      const n = graph.nodes[k]
+      if (!n) continue
+      const text = textOf.get(k) ?? ''
+      if (n.status === 'running' || n.status === 'provisioning' || (text && n.status !== 'completed')) {
+        out.push({ id: k, title: n.title, text })
+      }
+    }
+    return out.slice(0, 4)
+  }, [graph, id, streamList])
   const parsedEvent = lastEntry?.time ? Date.parse(lastEntry.time) : NaN
   const sinceEvent = Number.isFinite(parsedEvent) ? Math.max(0, now - parsedEvent) : 0
 
@@ -365,7 +416,10 @@ export const ChatNode = ({ id, data, selected }: NodeProps): React.ReactElement 
   }
   // how many of the planned criteria the verdict confirmed (headline number)
   const critPassed = criteriaList.filter((_, i) => critStatus(i) === 'pass').length
-  const outcomeOk = (stats?.outcome as string) === 'success'
+  // the verdict is first-class on the node (written by the orchestrator when
+  // it records the routing outcome); the stats fetch stays as the fallback
+  // for chats that predate it
+  const outcomeOk = node.outcome ? node.outcome === 'success' : (stats?.outcome as string) === 'success'
 
   // next steps for a finished task: which sub-task's changes to show, and the
   // goal to re-run (gate replies like 允许/拒绝 are decisions, not goals)
@@ -393,7 +447,7 @@ export const ChatNode = ({ id, data, selected }: NodeProps): React.ReactElement 
     'rounded-md border border-canvas-border bg-canvas-bg px-2 py-1 text-[11px] text-gray-300 transition-colors hover:border-canvas-accent hover:text-canvas-accent disabled:opacity-40'
 
   // a finished pipeline whose verdict FAILED must not read "已完成" in green
-  const verdictFailed = showReport && !outcomeOk
+  const verdictFailed = node.outcome === 'failed' || (showReport && !outcomeOk)
   const headerLabel = verdictFailed ? '未通过验收' : STATUS_LABEL[node.status]
   const headerDot = verdictFailed ? 'bg-red-500' : STATUS_DOT[node.status]
   const headerColor = verdictFailed
@@ -477,24 +531,58 @@ export const ChatNode = ({ id, data, selected }: NodeProps): React.ReactElement 
         )}
       </div>
 
-      {/* live run bar: stage + elapsed + freshness, only while busy */}
+      {/* live run bar: phase stepper (projection of decisions) + elapsed + freshness */}
       {working && (
-        <div
-          data-occ="run-stage"
-          className="mx-2 mt-2 flex items-center gap-2 rounded-md border border-canvas-accent/25 bg-canvas-accent/5 px-2.5 py-1.5"
-        >
-          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-canvas-accent" />
-          <span className="text-[12px] font-medium text-canvas-accent">{stage}</span>
-          <span className="text-[11px] tabular-nums text-gray-400" title="本次运行已用时">⏱ {fmtDur(elapsed)}</span>
-          {failovers > 0 && (
-            <span className="text-[11px] text-amber-400" title="模型调用失败后已自动切换备用模型">
-              已自动换模型重试 {failovers} 次
+        <div data-occ="run-stage" className="mx-2 mt-2 rounded-md border border-canvas-accent/25 bg-canvas-accent/5 px-2.5 py-2">
+          <div className="flex items-center gap-1" data-occ="phase-stepper" data-phase={proj.phase}>
+            {PHASES.map((p, i) => {
+              const state = i < proj.index ? 'done' : i === proj.index ? 'active' : 'todo'
+              return (
+                <div key={p.key} className="flex flex-1 items-center gap-1" title={p.hint}>
+                  <span
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
+                      state === 'done' ? 'bg-emerald-500/20 text-emerald-300' : state === 'active' ? 'bg-canvas-accent text-white' : 'bg-canvas-border text-gray-500'
+                    }`}
+                  >
+                    {state === 'done' ? '✓' : i + 1}
+                  </span>
+                  <span className={`text-[11px] ${state === 'active' ? 'font-medium text-canvas-accent' : state === 'done' ? 'text-gray-400' : 'text-gray-600'}`}>
+                    {p.label}
+                  </span>
+                  {i < PHASES.length - 1 && <span className={`h-px flex-1 ${i < proj.index ? 'bg-emerald-500/50' : 'bg-canvas-border'}`} />}
+                </div>
+              )
+            })}
+          </div>
+          <div className="mt-1.5 flex items-center gap-2">
+            <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-canvas-accent" />
+            <span className="min-w-0 flex-1 truncate text-[12px] text-gray-200">{stageLabel}</span>
+            {proj.round > 1 && <span className="shrink-0 text-[11px] text-gray-500" title="验收没过后继续修改的轮次">第 {proj.round} 轮</span>}
+            <span className="shrink-0 text-[11px] tabular-nums text-gray-400" title="本次运行已用时">⏱ {fmtDur(elapsed)}</span>
+            {failovers > 0 && (
+              <span className="shrink-0 text-[11px] text-amber-400" title="模型调用失败后已自动切换备用模型">
+                已换模型重试 {failovers} 次
+              </span>
+            )}
+            <span className={`shrink-0 text-[11px] ${sinceEvent > 90_000 ? 'text-amber-400' : 'text-gray-500'}`}>
+              {sinceEvent > 3000 ? `最近进展 ${fmtDur(sinceEvent)}前` : '进行中'}
             </span>
-          )}
-          <div className="flex-1" />
-          <span className={`text-[11px] ${sinceEvent > 90_000 ? 'text-amber-400' : 'text-gray-500'}`}>
-            {sinceEvent > 3000 ? `最近进展 ${fmtDur(sinceEvent)}前` : '进行中'}
-          </span>
+          </div>
+        </div>
+      )}
+
+      {/* working sub-tasks, each carrying its own live output */}
+      {liveChildren.length > 0 && (
+        <div data-occ="live-subtasks" className="mx-2 mt-1.5 space-y-1">
+          {liveChildren.map((c) => (
+            <div key={c.id} className="rounded-md border border-canvas-border bg-canvas-bg/50 px-2 py-1.5" title={c.text || c.title}>
+              <div className="flex items-center gap-1.5">
+                <span className="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-canvas-accent" />
+                <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-gray-300">子任务 · {c.title}</span>
+              </div>
+              {c.text && <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-gray-500">{c.text.slice(-220)}<span className="animate-pulse text-canvas-accent">▍</span></p>}
+            </div>
+          ))}
         </div>
       )}
 
@@ -526,6 +614,11 @@ export const ChatNode = ({ id, data, selected }: NodeProps): React.ReactElement 
               <span className="rounded-sm bg-canvas-bg px-1.5 py-px text-[11px] text-gray-400" title="执行了几轮、拆了几个子任务">🔁 {Number(stats?.rounds ?? 1)} 轮 · {Number(stats?.workers ?? 0)} 个子任务</span>
             )}
             <span className="rounded-sm bg-canvas-bg px-1.5 py-px text-[11px] text-gray-400" title="模型用量（token），越少越省">用量 {Math.round(Number(stats?.tokens ?? tokens) / 1000)}k</span>
+            {trailText && (
+              <span className="rounded-sm bg-canvas-bg px-1.5 py-px text-[11px] text-gray-400" title="这次运行走过的阶段（来自编排器的结构化决策记录，不是猜的）">
+                阶段 {trailText}{trail && trail.round > 1 ? ` · ${trail.round} 轮` : ''}
+              </span>
+            )}
             {stats?.verified ? <span className="rounded-sm bg-canvas-bg px-1.5 py-px text-[11px] text-emerald-400" title="由独立的验收步骤复核过，不只是 worker 自称完成">🔎 已独立验收</span> : null}
             {stats?.jevAccepted ? <span className="rounded-sm bg-canvas-bg px-1.5 py-px text-[11px] text-canvas-accent" title="本地小模型做了快速筛查">⚡ 本地快筛</span> : null}
           </div>
@@ -619,28 +712,13 @@ export const ChatNode = ({ id, data, selected }: NodeProps): React.ReactElement 
           </div>
         )}
         <ChatLog log={log} conclusionsOnly={conclusionsOnly} expandedTurns={expandedTurns} onToggleTurn={toggleTurn} />
-        {/* live streaming bubbles — the model's partial output, growing */}
-        {streamList.map(({ nid, text }) => (
-            <div key={nid} className="flex flex-col">
-              <div className="max-w-[95%] rounded-lg border border-canvas-border bg-canvas-node/60 px-2.5 py-1.5 text-gray-400">
-                <div className="mb-0.5 flex items-center gap-1.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider opacity-60">子任务 · {graph?.nodes[nid]?.title ?? nid}</span>
-                  <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-canvas-accent" />
-                </div>
-                <p className="whitespace-pre-wrap break-words text-[12px] leading-relaxed">
-                  {text.slice(-500)}
-                  <span className="animate-pulse text-canvas-accent">▍</span>
-                </p>
-              </div>
-            </div>
-          ))}
         {/* typing indicator */}
         {showTyping && (
           <div className="flex items-center gap-1.5 px-2 py-1">
             <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-canvas-accent" />
             <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-canvas-accent" style={{ animationDelay: '150ms' }} />
             <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-canvas-accent" style={{ animationDelay: '300ms' }} />
-            <span className="ml-1 text-[11px] text-gray-500">{stage}</span>
+            <span className="ml-1 text-[11px] text-gray-500">{stageLabel}</span>
           </div>
         )}
       </div>

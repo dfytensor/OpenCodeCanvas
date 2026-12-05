@@ -3,6 +3,7 @@ import type {
   ChatEntry,
   ContentManifest,
   CreateNodeResult,
+  DecisionRecord,
   GraphDoc,
   InheritPlan,
   NodeID,
@@ -43,6 +44,9 @@ interface OccState {
   models: OcModelCatalog | null
   eventLog: OccLogEntry[]
   chats: Record<NodeID, ChatEntry[]>
+  /** structured orchestrator decisions per chat — the phase stepper's source
+   *  (loaded history + live pipeline.decide events) */
+  decisions: Record<NodeID, DecisionRecord[]>
   /** live streaming partials keyed by worker nodeId (renderer-only, not persisted) */
   streams: Record<NodeID, { chatId?: NodeID; text: string }>
   wizardOpen: boolean
@@ -85,6 +89,7 @@ interface OccState {
   createChat: () => Promise<string | null>
   sendChat: (chatId: NodeID, text: string) => Promise<void>
   loadChatLog: (chatId: NodeID) => Promise<void>
+  loadDecisions: (chatId: NodeID) => Promise<void>
 
   createFromPlan: (plan: InheritPlan, opts: { parents: NodeID[]; kind: SessionNode['kind']; title?: string; kickoff?: string }) => Promise<void>
   send: (nodeId: NodeID, message: string) => Promise<void>
@@ -131,6 +136,7 @@ export const useOccStore = create<OccState>()((set, get) => ({
   models: null,
   eventLog: [],
   chats: {},
+  decisions: {},
   streams: {},
   wizardOpen: false,
   onboardingOpen: false,
@@ -245,7 +251,7 @@ export const useOccStore = create<OccState>()((set, get) => ({
       // boot auto-restore and an explicit open can both land here for the SAME
       // project; the second one used to wipe chats the cards had already loaded
       const sameProject = get().project?.rootDir === res.project.rootDir
-      set({ project: res.project, graph: res.graph, chats: sameProject ? get().chats : {} })
+      set({ project: res.project, graph: res.graph, chats: sameProject ? get().chats : {}, decisions: sameProject ? get().decisions : {} })
       const status = await window.electronAPI.occ.serverStatus()
       set({ serverReady: status.ready })
       const s = get()
@@ -259,7 +265,7 @@ export const useOccStore = create<OccState>()((set, get) => ({
 
   closeProject: async () => {
     await window.electronAPI.occ.closeProject()
-    set({ project: null, graph: null, chats: {} })
+    set({ project: null, graph: null, chats: {}, decisions: {} })
   },
 
   createChat: async () => {
@@ -326,6 +332,23 @@ export const useOccStore = create<OccState>()((set, get) => ({
             .catch(() => undefined)
         }
       }
+    } catch {
+      // ignore
+    }
+  },
+
+  loadDecisions: async (chatId) => {
+    // the file is written BEFORE the live event is emitted, so any live entry
+    // that arrived before this request is already in the file; keep only the
+    // ones that landed after it (their renderer timestamps never match the
+    // file's, so timestamp dedupe would duplicate every decision)
+    const requestedAt = Date.now()
+    try {
+      const list = await window.electronAPI.occ.decisions(chatId)
+      set((st) => {
+        const live = (st.decisions[chatId] ?? []).filter((d) => Date.parse(d.ts) >= requestedAt)
+        return { decisions: { ...st.decisions, [chatId]: [...list, ...live] } }
+      })
     } catch {
       // ignore
     }
@@ -462,6 +485,18 @@ export const useOccStore = create<OccState>()((set, get) => ({
           else streams[event.nodeId] = { chatId: event.chatId, text: event.text }
           return { streams }
         })
+        return
+      }
+      if (event.type === 'pipeline.decide') {
+        const cid = event.chatId as NodeID | undefined
+        if (cid) {
+          set((s) => ({
+            decisions: {
+              ...s.decisions,
+              [cid]: [...(s.decisions[cid] ?? []), { ts: new Date().toISOString(), kind: event.kind, text: event.text, chatId: cid }]
+            }
+          }))
+        }
         return
       }
       if (event.type === 'pipeline.chat') {

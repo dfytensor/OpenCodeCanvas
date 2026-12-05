@@ -23,6 +23,7 @@ const api: ElectronAPI = {
     createDemoProject: (arg?: { dir?: string }) => ipcRenderer.invoke('occ:createDemoProject', arg),
     renameNode: (nodeId: string, title: string) => ipcRenderer.invoke('occ:renameNode', nodeId, title),
     chatStats: (nodeId: string) => ipcRenderer.invoke('occ:chatStats', nodeId),
+    decisions: (nodeId: string) => ipcRenderer.invoke('occ:decisions', nodeId),
     setProviderKey: (providerId: string, key: string, baseURL?: string) => ipcRenderer.invoke('occ:setProviderKey', providerId, key, baseURL),
     testProvider: (providerId: string) => ipcRenderer.invoke('occ:testProvider', providerId),
     openProject: (rootDir) => ipcRenderer.invoke('occ:openProject', rootDir),

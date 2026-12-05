@@ -588,14 +588,18 @@ function chat(role: 'manager' | 'worker' | 'final', text: string, nodeId?: NodeI
 
 // §4.6: orchestrator decisions are externalized (survive any compaction)
 function decide(rootDir: string, kind: string, text: string, chatId?: NodeID): void {
+  const note = text.slice(0, 300)
   try {
     const { appendFileSync, mkdirSync } = require('fs') as typeof import('fs')
     const dir = join(rootDir, '.occ', 'orchestrator')
     mkdirSync(dir, { recursive: true })
-    appendFileSync(join(dir, 'decisions.jsonl'), JSON.stringify({ ts: new Date().toISOString(), chatId, kind, text: text.slice(0, 300) }) + '\n', 'utf8')
+    appendFileSync(join(dir, 'decisions.jsonl'), JSON.stringify({ ts: new Date().toISOString(), chatId, kind, text: note }) + '\n', 'utf8')
   } catch {
     // best-effort
   }
+  // same record, live: the renderer's phase stepper reads this instead of
+  // regex-guessing the stage from the dispatcher's narration
+  if (chatId) emitOccEvent({ type: 'pipeline.decide', kind, text: note, chatId })
 }
 
 async function lastAssistantText(rootDir: string, node: SessionNode): Promise<string> {
@@ -1232,12 +1236,23 @@ function experienceAdjust(rootDir: string, cid: NodeID | undefined, tasks: strin
   return tasks
 }
 
-/** Persist this pipeline's routing outcome for future planners. */
+/** Persist this pipeline's routing outcome for future planners — and, for a
+ *  chat-bound run, project it onto the chat node as first-class metadata so
+ *  every surface (card header, list, tray, mini map) reads the verdict
+ *  instead of inferring it from prose. */
 function saveRoutingOutcome(
   rootDir: string,
   rec: Omit<RoutingRecord, 'ts'> & { chatId?: NodeID }
 ): void {
   recordRouting(rootDir, { ts: new Date().toISOString(), ...rec })
+  if (rec.chatId) {
+    void patchNode(rootDir, rec.chatId, {
+      outcome: rec.outcome,
+      outcomeAt: new Date().toISOString(),
+      fitness: rec.fitness,
+      verified: rec.verified
+    }).catch(() => undefined)
+  }
 }
 
 /** Fire-and-forget: the loop reports progress through pipeline.chat events. */
@@ -1519,6 +1534,10 @@ async function runAdaptive(
         waveStart = childIds.length
       }
     }
+
+    // structured marker for the phase stepper: workers exist now, so the RUN
+    // phase starts here — the planner's decisions alone cannot say "executing"
+    decide(rootDir, 'dispatch', `round ${round}: ${childIds.length} worker(s) for ${tasks.length} task(s)`, cid)
 
     await waitTerminal(rootDir, childIds, 10 * 60 * 1000)
 
@@ -1913,10 +1932,12 @@ async function runAdaptive(
 
     // dynamic extension: next subtasks come from the evaluator's lines.
     // If the evaluator just re-issues a task set we already ran, converge.
+    // Verdict boilerplate (VERDICT / FITNESS / 标准N) is NOT a task — the
+    // criteria lines used to be dispatched as round-2 "sub-tasks" verbatim.
     const next = text
       .split('\n')
       .map((l) => l.trim())
-      .filter((l) => l && !/^VERDICT:/i.test(l) && !l.startsWith('#'))
+      .filter((l) => l && !/^VERDICT:/i.test(l) && !/^FITNESS:/i.test(l) && !/^标准\s*\d/i.test(l) && !l.startsWith('#'))
       .slice(0, 3)
     if (next.length && seenTaskSets.has(normTasks(next))) {
       const answer = text.replace(/VERDICT:\s*\w+/i, '').trim()

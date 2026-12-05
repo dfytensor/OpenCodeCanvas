@@ -223,6 +223,15 @@ export interface SessionNode {
    *  the next conversation grows from here instead of restarting */
   frontierId?: NodeID
 
+  /** for chat nodes: the VERDICT-level result of the last pipeline, kept
+   *  apart from the lifecycle status — `completed` only means "the pipeline
+   *  stopped", `outcome` says whether the goal held. Written by the
+   *  orchestrator when it records a routing outcome; cleared on a new run. */
+  outcome?: 'success' | 'failed'
+  outcomeAt?: string
+  fitness?: number
+  verified?: boolean
+
   // safety (§14.1)
   taint: TaintLevel
   partial?: boolean
@@ -311,6 +320,18 @@ export type OccEvent =
   | { type: 'server.status'; status: 'starting' | 'ready' | 'down' }
   | { type: 'pipeline.chat'; role: 'manager' | 'worker' | 'final'; text: string; nodeId?: NodeID; chatId?: NodeID }
   | { type: 'pipeline.stream'; nodeId: NodeID; chatId?: NodeID; text: string; done?: boolean }
+  /** a structured orchestrator decision (same record as decisions.jsonl) —
+   *  the renderer projects these into the phase stepper instead of guessing
+   *  the stage from narration text */
+  | { type: 'pipeline.decide'; kind: string; text: string; chatId?: NodeID }
+
+/** one line of .occ/orchestrator/decisions.jsonl */
+export interface DecisionRecord {
+  ts: string
+  kind: string
+  text: string
+  chatId?: NodeID
+}
 
 // ───────────────────────── Inherit execution result ─────────────────────────
 
@@ -365,6 +386,8 @@ export interface ElectronAPI {
     saveLocalEngine: (cfg: { exe?: string; model?: string; port?: number }) => Promise<{ ok: boolean }>
     renameNode: (nodeId: NodeID, title: string) => Promise<{ ok: boolean }>
     chatStats: (nodeId: NodeID) => Promise<Record<string, unknown>>
+    /** structured orchestrator decisions for one chat (history for the phase stepper) */
+    decisions: (chatId: NodeID) => Promise<DecisionRecord[]>
     setProviderKey: (providerId: string, key: string, baseURL?: string) => Promise<{ ok: boolean }>
     testProvider: (providerId: string) => Promise<{ ok: boolean; ms?: number; model?: string; error?: string }>
     getSettings: () => Promise<{ openrouterKey?: string; lastProject?: string; localEngine?: { exe?: string; model?: string; port?: number } }>

@@ -15,10 +15,13 @@ const DOT: Record<string, string> = {
   archived: 'bg-slate-600'
 }
 
-type Filter = 'all' | 'active' | 'done' | 'dormant'
+type Filter = 'all' | 'active' | 'done' | 'unverified' | 'dormant'
 
 const ACTIVE = new Set(['running', 'awaiting_input', 'provisioning', 'draft'])
 const DORMANT = new Set(['frozen', 'archived'])
+// "finished" is two different things to a reader: the goal held, or it didn't
+const isDone = (n: { status: string; outcome?: string }): boolean => n.status === 'completed' && n.outcome !== 'failed'
+const isUnverified = (n: { status: string; outcome?: string }): boolean => n.status === 'completed' && n.outcome === 'failed'
 
 export function ChatSidebar(): React.ReactElement | null {
   const open = useOccStore((s) => s.sidebarOpen)
@@ -37,12 +40,13 @@ export function ChatSidebar(): React.ReactElement | null {
   const counts: Record<Filter, number> = {
     all: all.length,
     active: all.filter((n) => ACTIVE.has(n.status)).length,
-    done: all.filter((n) => n.status === 'completed').length,
+    done: all.filter(isDone).length,
+    unverified: all.filter(isUnverified).length,
     dormant: all.filter((n) => DORMANT.has(n.status)).length
   }
   const chats = all
     .filter((n) =>
-      filter === 'all' ? true : filter === 'active' ? ACTIVE.has(n.status) : filter === 'done' ? n.status === 'completed' : DORMANT.has(n.status)
+      filter === 'all' ? true : filter === 'active' ? ACTIVE.has(n.status) : filter === 'done' ? isDone(n) : filter === 'unverified' ? isUnverified(n) : DORMANT.has(n.status)
     )
     .filter((n) => !query || n.title.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))
@@ -59,6 +63,7 @@ export function ChatSidebar(): React.ReactElement | null {
     ['all', '全部'],
     ['active', '进行中'],
     ['done', '已完成'],
+    ['unverified', '未通过'],
     ['dormant', '已收纳']
   ]
 
@@ -112,7 +117,7 @@ export function ChatSidebar(): React.ReactElement | null {
       <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
         {chats.length === 0 && (
           <p className="px-2 py-3 text-center text-[11px] text-gray-600">
-            {query ? '没有匹配的任务' : filter === 'done' ? '还没有已完成的任务' : filter === 'dormant' ? '没有收起的任务' : '还没有任务 — 点 ＋ 新建'}
+            {query ? '没有匹配的任务' : filter === 'done' ? '还没有已完成的任务' : filter === 'unverified' ? '没有未通过的任务' : filter === 'dormant' ? '没有收起的任务' : '还没有任务 — 点 ＋ 新建'}
           </p>
         )}
         {chats.map((c) => {
@@ -129,8 +134,9 @@ export function ChatSidebar(): React.ReactElement | null {
               }`}
               onClick={() => requestFocus(c.id)}
             >
-              <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${DOT[c.status] ?? 'bg-gray-500'}`} />
+              <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${isUnverified(c) ? 'bg-red-500' : (DOT[c.status] ?? 'bg-gray-500')}`} />
               <span className="min-w-0 flex-1 truncate text-[12px] text-gray-300">{c.title}</span>
+              {isUnverified(c) && <span className="shrink-0 text-[11px] text-red-400">未通过</span>}
               {(freezable || isFrozen) && (
                 <button
                   data-occ={isFrozen ? 'unfreeze-chat' : 'freeze-chat'}

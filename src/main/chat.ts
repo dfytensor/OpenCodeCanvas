@@ -128,7 +128,7 @@ export async function chatSend(rootDir: string, chatId: NodeID, text: string): P
     const title = goalLine.replace(/\s+/g, ' ').slice(0, 48)
     if (title) await patchNode(rootDir, chatId, { title }).catch(() => undefined)
   }
-  await patchNode(rootDir, chatId, { status: 'running' }).catch(() => undefined)
+  await patchNode(rootDir, chatId, { status: 'running', outcome: undefined, outcomeAt: undefined, fitness: undefined, verified: undefined }).catch(() => undefined)
 
   const wrap = (role: 'manager' | 'worker' | 'final', t: string, nodeId?: NodeID): void => {
     void appendChat(rootDir, chatId, { id: nanoid(6), role, text: t, nodeId, time: now() })

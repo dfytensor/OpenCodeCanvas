@@ -7,7 +7,8 @@ import type {
   NodeKind,
   InheritChannel,
   AgentEngine,
-  ProjectPolicy
+  ProjectPolicy,
+  DecisionRecord
 } from '../shared/types'
 // ── engine & graph services ──
 import { ensureServer, getServer } from './opencode/server'
@@ -206,6 +207,25 @@ export function registerIpc(): void {
     const workers = Object.values(g.nodes).filter((n) => n.parents.includes(chatId) && n.kind === 'fork').length
     if (!rec) return { workers, fastPath: false }
     return { ...rec, workers }
+  })
+
+  // ── phase stepper history: the orchestrator's structured decisions for one chat ──
+  ipcMain.handle('occ:decisions', async (_e, chatId: NodeID) => {
+    const rootDir = requireProject()
+    const file = join(rootDir, '.occ', 'orchestrator', 'decisions.jsonl')
+    const out: DecisionRecord[] = []
+    try {
+      if (existsSync(file)) {
+        const raw = readFileSync(file, 'utf8')
+        for (const l of raw.split('\n').filter(Boolean)) {
+          try {
+            const o = JSON.parse(l) as DecisionRecord
+            if (o.chatId === chatId) out.push({ ts: o.ts, kind: String(o.kind), text: String(o.text ?? ''), chatId: o.chatId })
+          } catch { /* skip malformed line */ }
+        }
+      }
+    } catch { /* best-effort */ }
+    return out.slice(-200)
   })
 
   // ── provider setup wizard ──

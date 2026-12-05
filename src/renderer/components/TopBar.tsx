@@ -394,7 +394,11 @@ export default function TopBar(): React.ReactElement {
 
 function RunningBadge(): React.ReactElement | null {
   const graph = useOccStore((s) => s.graph)
-  const running = graph ? Object.values(graph.nodes).filter((n) => n.status === 'running').length : 0
+  // count TASKS, not their sub-tasks — "2 个任务进行中" for one task + one
+  // worker read as two separate jobs
+  const running = graph
+    ? Object.values(graph.nodes).filter((n) => n.status === 'running' && n.kind === 'root' && n.parents.length === 0).length
+    : 0
   if (running === 0) return null
   return (
     <span className="flex items-center gap-1.5 rounded-full border border-canvas-accent/30 bg-canvas-accent/10 px-2.5 py-0.5 text-[12px] text-canvas-accent">
